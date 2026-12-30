@@ -5,6 +5,9 @@
 
 package org.springframework.ai.model.vertexai.autoconfigure.embedding;
 
+import java.io.IOException;
+
+import com.google.auth.oauth2.GoogleCredentials;
 import com.google.cloud.aiplatform.v1.PredictionServiceSettings;
 
 import org.springframework.ai.vertexai.embedding.VertexAiEmbeddingConnectionDetails;
@@ -33,7 +36,7 @@ public class VertexAiEmbeddingConnectionAutoConfiguration {
 	@Bean
 	@ConditionalOnMissingBean
 	public VertexAiEmbeddingConnectionDetails connectionDetails(
-			VertexAiEmbeddingConnectionProperties connectionProperties) {
+			VertexAiEmbeddingConnectionProperties connectionProperties) throws IOException {
 
 		Assert.hasText(connectionProperties.getProjectId(), "Vertex AI project-id must be set!");
 		Assert.hasText(connectionProperties.getLocation(), "Vertex AI location must be set!");
@@ -44,6 +47,12 @@ public class VertexAiEmbeddingConnectionAutoConfiguration {
 
 		if (StringUtils.hasText(connectionProperties.getApiEndpoint())) {
 			connectionBuilder.apiEndpoint(connectionProperties.getApiEndpoint());
+		}
+
+		if (connectionProperties.getCredentialsUri() != null) {
+			try (var is = connectionProperties.getCredentialsUri().getInputStream()) {
+				connectionBuilder.credentials(GoogleCredentials.fromStream(is));
+			}
 		}
 
 		return connectionBuilder.build();

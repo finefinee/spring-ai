@@ -7,8 +7,12 @@ package org.springframework.ai.vertexai.embedding;
 
 import java.io.IOException;
 
+import com.google.api.gax.core.FixedCredentialsProvider;
+import com.google.auth.oauth2.GoogleCredentials;
+import com.google.auth.oauth2.ServiceAccountCredentials;
 import com.google.cloud.aiplatform.v1.EndpointName;
 import com.google.cloud.aiplatform.v1.PredictionServiceSettings;
+import com.google.cloud.aiplatform.v1.stub.PredictionServiceStubSettings;
 import org.jspecify.annotations.Nullable;
 
 import org.springframework.util.Assert;
@@ -114,6 +118,12 @@ public class VertexAiEmbeddingConnectionDetails {
 		private @Nullable String publisher;
 
 		/**
+		 * Google credentials used to authenticate, instead of the Application Default
+		 * Credentials.
+		 */
+		private @Nullable GoogleCredentials credentials;
+
+		/**
 		 * Allows the connection settings to be customized
 		 */
 		private @Nullable PredictionServiceSettings predictionServiceSettings;
@@ -138,6 +148,31 @@ public class VertexAiEmbeddingConnectionDetails {
 			return this;
 		}
 
+		/**
+		 * Sets the {@link GoogleCredentials} used to authenticate. Application Default
+		 * Credentials are used when unset. Credentials that require scopes but have none
+		 * get the default scopes of the prediction service. As with the Application
+		 * Default Credentials, service account credentials authenticate with self-signed
+		 * JWTs, unless they use domain-wide delegation.
+		 * <p>
+		 * Ignored if custom {@link #predictionServiceSettings(PredictionServiceSettings)
+		 * PredictionServiceSettings} are provided.
+		 * @param credentials the Google credentials
+		 * @return this builder
+		 * @since 2.1.2
+		 */
+		public Builder credentials(@Nullable GoogleCredentials credentials) {
+			this.credentials = credentials;
+			return this;
+		}
+
+		/**
+		 * Sets custom {@link PredictionServiceSettings}. If provided, they are used as is
+		 * and take precedence over {@link #apiEndpoint(String)} and
+		 * {@link #credentials(GoogleCredentials)}.
+		 * @param predictionServiceSettings the custom prediction service settings
+		 * @return this builder
+		 */
 		public Builder predictionServiceSettings(PredictionServiceSettings predictionServiceSettings) {
 			this.predictionServiceSettings = predictionServiceSettings;
 			return this;
@@ -160,9 +195,13 @@ public class VertexAiEmbeddingConnectionDetails {
 
 			if (this.predictionServiceSettings == null) {
 				try {
-					this.predictionServiceSettings = PredictionServiceSettings.newBuilder()
-						.setEndpoint(this.endpoint)
-						.build();
+					PredictionServiceSettings.Builder settingsBuilder = PredictionServiceSettings.newBuilder()
+						.setEndpoint(this.endpoint);
+					if (this.credentials != null) {
+						settingsBuilder.setCredentialsProvider(
+								FixedCredentialsProvider.create(prepareCredentials(this.credentials)));
+					}
+					this.predictionServiceSettings = settingsBuilder.build();
 				}
 				catch (IOException e) {
 					throw new RuntimeException(e);
@@ -172,6 +211,18 @@ public class VertexAiEmbeddingConnectionDetails {
 			Assert.state(this.location != null, "location must not be null");
 			return new VertexAiEmbeddingConnectionDetails(this.projectId, this.location, this.publisher,
 					this.predictionServiceSettings);
+		}
+
+		/**
+		 * Applies what the default {@code GoogleCredentialsProvider} does and
+		 * {@link FixedCredentialsProvider} does not: the service scopes, and self-signed
+		 * JWTs for service accounts.
+		 */
+		private static GoogleCredentials prepareCredentials(GoogleCredentials credentials) {
+			GoogleCredentials scoped = credentials.createScopedRequired()
+					? credentials.createScoped(PredictionServiceStubSettings.getDefaultServiceScopes()) : credentials;
+			return scoped instanceof ServiceAccountCredentials serviceAccount
+					? serviceAccount.createWithUseJwtAccessWithScope(true) : scoped;
 		}
 
 	}

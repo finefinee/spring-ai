@@ -95,6 +95,23 @@ The `GoogleGenAiAudioTranscriptionOptions.LIVE_MODEL_NAME` constant is removed a
 Remove the usages of these options and properties.
 The removed properties are ignored if they are still set.
 
+=== Vertex AI Embeddings
+
+==== Changed: The `credentials-uri` Property Is Applied
+
+The `spring.ai.vertex.ai.embedding.credentials-uri` property is now used to authenticate the embedding models.
+Previously, it was ignored and the Application Default Credentials (ADC) were used.
+
+===== Impact
+
+* Applications that set the property authenticate with the account of that file instead of the ADC.
+* The application fails to start if the file cannot be read.
+
+===== Migration
+
+To keep using the ADC, remove the property.
+Otherwise, make sure that it points to a readable file, with the `file:` prefix for a file system path.
+
 [[upgrading-to-2-1-1]]
 == Upgrading to 2.1.1
 
